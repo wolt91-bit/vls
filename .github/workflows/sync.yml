@@ -1,0 +1,39 @@
+
+name: Sync VLESS list
+
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download upstream file
+        run: |
+          curl -fLsS --retry 3 \
+            "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt" \
+            -o vless_universal.txt
+
+      - name: Commit changes
+        run: |
+          git config user.name "GitHub Sync Bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add vless_universal.txt
+
+          if git diff --cached --quiet; then
+            echo "No changes detected"
+            exit 0
+          fi
+
+          git commit -m "Update VLESS list from upstream"
+          git push
