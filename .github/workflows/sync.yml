@@ -1,9 +1,9 @@
 
-name: Sync VLESS list
+name: Sync VLESS lists
 
 on:
   schedule:
-    - cron: '0 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -17,23 +17,50 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download upstream file
+      - name: Download GitHub source
+        continue-on-error: true
         run: |
           curl -fLsS --retry 3 \
             "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt" \
-            -o vless_universal.txt
+            -o vless_universal.tmp
+
+          if [ -s vless_universal.tmp ]; then
+            mv vless_universal.tmp vless_universal.txt
+            echo "GitHub source downloaded successfully"
+          else
+            rm -f vless_universal.tmp
+            echo "GitHub source unavailable"
+            exit 1
+          fi
+
+      - name: Download GitVerse source
+        continue-on-error: true
+        run: |
+          curl -fLsS --retry 3 \
+            "https://gitverse.ru/api/repos/zieng2/wl/raw/branch/master/list_universal.txt" \
+            -o list_universal.tmp
+
+          if [ -s list_universal.tmp ]; then
+            mv list_universal.tmp list_universal.txt
+            echo "GitVerse source downloaded successfully"
+          else
+            rm -f list_universal.tmp
+            echo "GitVerse source unavailable"
+            exit 1
+          fi
 
       - name: Commit changes
         run: |
           git config user.name "GitHub Sync Bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add vless_universal.txt
+          git add vless_universal.txt list_universal.txt
 
           if git diff --cached --quiet; then
             echo "No changes detected"
             exit 0
           fi
 
-          git commit -m "Update VLESS list from upstream"
+          git commit -m "Update VLESS lists from upstream"
           git push
+          
