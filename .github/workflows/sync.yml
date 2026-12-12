@@ -3,7 +3,7 @@ name: Sync VLESS lists
 
 on:
   schedule:
-    - cron: '23 */6 * * *'
+    - cron: '23 */2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -45,7 +45,6 @@ jobs:
               fi
 
               echo "Download failed: HTTP $status"
-
               rm -f "$tmp"
 
               if [[ "$attempt" -lt 5 ]]; then
@@ -59,18 +58,18 @@ jobs:
 
           download \
             "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt" \
-            "vless_universal.txt" || true
+            "list_universal.txt" || true
 
           download \
-            "https://gitverse.ru/api/repos/zieng2/wl/raw/branch/master/list_universal.txt" \
-            "list_universal.txt" || true
+            "https://raw.githubusercontent.com/zieng2/wl/main/vless_lite.txt" \
+            "list_lite.txt" || true
 
       - name: Commit changes
         run: |
           git config user.name "GitHub Sync Bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add -u -- vless_universal.txt list_universal.txt
+          git add -u -- list_universal.txt list_lite.txt
 
           if git diff --cached --quiet; then
             echo "No changes detected"
@@ -79,4 +78,3 @@ jobs:
 
           git commit -m "Update VLESS lists from upstream"
           git push
-          
