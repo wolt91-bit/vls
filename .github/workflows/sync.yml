@@ -3,7 +3,7 @@ name: Sync VLESS lists
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '23 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -17,44 +17,60 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download GitHub source
-        continue-on-error: true
+      - name: Download sources
+        shell: bash
         run: |
-          curl -fLsS --retry 3 \
+          download() {
+            local url="$1"
+            local output="$2"
+            local tmp="${output}.tmp"
+            local status
+
+            for attempt in 1 2 3 4 5; do
+              echo "Downloading $output (attempt $attempt/5)"
+
+              status=$(curl -L -sS \
+                --connect-timeout 20 \
+                --max-time 120 \
+                -o "$tmp" \
+                -w '%{http_code}' \
+                "$url") || status="000"
+
+              if [[ "$status" == "200" ]] &&
+                 [[ -s "$tmp" ]] &&
+                 ! grep -Eiq '<!doctype html|<html' "$tmp"; then
+                mv "$tmp" "$output"
+                echo "$output successfully updated"
+                return 0
+              fi
+
+              echo "Download failed: HTTP $status"
+
+              rm -f "$tmp"
+
+              if [[ "$attempt" -lt 5 ]]; then
+                sleep $((attempt * 30))
+              fi
+            done
+
+            echo "ERROR: Could not download $output"
+            return 1
+          }
+
+          download \
             "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt" \
-            -o vless_universal.tmp
+            "vless_universal.txt" || true
 
-          if [ -s vless_universal.tmp ]; then
-            mv vless_universal.tmp vless_universal.txt
-            echo "GitHub source downloaded successfully"
-          else
-            rm -f vless_universal.tmp
-            echo "GitHub source unavailable"
-            exit 1
-          fi
-
-      - name: Download GitVerse source
-        continue-on-error: true
-        run: |
-          curl -fLsS --retry 3 \
+          download \
             "https://gitverse.ru/api/repos/zieng2/wl/raw/branch/master/list_universal.txt" \
-            -o list_universal.tmp
-
-          if [ -s list_universal.tmp ]; then
-            mv list_universal.tmp list_universal.txt
-            echo "GitVerse source downloaded successfully"
-          else
-            rm -f list_universal.tmp
-            echo "GitVerse source unavailable"
-            exit 1
-          fi
+            "list_universal.txt" || true
 
       - name: Commit changes
         run: |
           git config user.name "GitHub Sync Bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add vless_universal.txt list_universal.txt
+          git add -u -- vless_universal.txt list_universal.txt
 
           if git diff --cached --quiet; then
             echo "No changes detected"
